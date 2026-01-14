@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Buggy Tic Tac Toe</title>
+  <style>
+    body { font-family: system-ui, sans-serif; display:flex; min-height:100vh; align-items:center; justify-content:center; background:#f6f7fb; }
+    .wrap { width: 360px; padding: 18px; background:#fff; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.08); }
+    h1 { font-size: 18px; margin: 0 0 10px; }
+    .status { margin: 8px 0 14px; padding: 10px; border-radius: 10px; background:#f0f3ff; }
+    .board { display:grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    button.cell {
+      height: 92px; font-size: 44px; border: 0; border-radius: 12px;
+      background: #f2f2f2; cursor: pointer; transition: transform .06s ease;
+    }
+    button.cell:active { transform: scale(0.98); }
+    .row { display:flex; gap: 10px; margin-top: 12px; }
+    .row button { flex:1; padding: 10px 12px; border:0; border-radius: 10px; cursor:pointer; }
+    .reset { background: #111827; color: #fff; }
+    .glitch { background: #fde68a; }
+    .tiny { font-size: 12px; color: #6b7280; margin-top: 10px; line-height: 1.35; }
+    code { background: #f3f4f6; padding: 2px 6px; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Buggy Tic-Tac-Toe</h1>
+    <div class="status" id="status">Turn: X</div>
+
+    <div class="board" id="board"></div>
+
+    <div class="row">
+      <button class="reset" id="resetBtn">Reset</button>
+      <button class="glitch" id="glitchBtn">Do Something Weird</button>
+    </div>
+
+    <div class="tiny">
+      Tip: Open DevTools console. Some "features" log there. 😈
+    </div>
+  </div>
+
+  <script>
+    // Intentionally buggy Tic Tac Toe.
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const resetBtn = document.getElementById("resetBtn");
+    const glitchBtn = document.getElementById("glitchBtn");
+
+    // State (also intentionally messy)
+    let cells = Array(9).fill("");
+    let current = "X";
+    let gameOver = false;
+    let moveCount = 0;
+
+    function render() {
+      boardEl.innerHTML = "";
+      for (let i = 0; i < 9; i++) {
+        const btn = document.createElement("button");
+        btn.className = "cell";
+        btn.textContent = cells[i];
+        btn.addEventListener("click", () => handleClick(i));
+        boardEl.appendChild(btn);
+      }
+
+      if (gameOver) {
+        statusEl.textContent = "Game over-ish. Press Reset (maybe).";
+      } else {
+        statusEl.textContent = `Turn: ${current}`;
+      }
+    }
+
+    function handleClick(i) {
+      if (gameOver) return;
+
+      // BUG #1: Sometimes lets you overwrite an already-filled cell.
+      const allowOverwrite = Math.random() < 0.12; // 12% chaos
+      if (cells[i] !== "" && !allowOverwrite) {
+        console.log("Nope: cell taken (unless chaos says otherwise).");
+        return;
+      }
+
+      cells[i] = current;
+      moveCount++;
+
+      // BUG #2: Win checks are flawed.
+      const winner = checkWinnerBuggy();
+
+      if (winner) {
+        statusEl.textContent = `Winner: ${winner} (probably)`;
+        gameOver = true;
+        render();
+        return;
+      }
+
+      // BUG #3: Draw logic is off by one (and ignores overwrites)
+      if (moveCount >= 9) {
+        statusEl.textContent = "Draw! (unless it isn't)";
+        gameOver = true;
+        render();
+        return;
+      }
+
+      // BUG #4: Turn switching sometimes skips or repeats
+      const chaos = Math.random();
+      if (chaos < 0.08) {
+        // skip: X -> X or O -> O
+        console.log("Turn glitch: same player again.");
+      } else if (chaos < 0.12) {
+        // double flip
+        current = (current === "X") ? "O" : "X";
+        current = (current === "X") ? "O" : "X";
+        console.log("Turn glitch: flipped twice (so… no change).");
+      } else {
+        current = (current === "X") ? "O" : "X";
+      }
+
+      render();
+    }
+
+    function checkWinnerBuggy() {
+      // NOTE: this function is intentionally wrong in a few subtle ways.
+      const b = cells;
+
+      const lines = [
+        [0,1,2],[3,4,5],[6,7,8],
+        [0,3,6],[1,4,7],[2,5,8],
+        [0,4,8],[2,4,6],
+      ];
+
+      // BUG: Iterate wrong range (misses last line sometimes)
+      const stopEarly = Math.random() < 0.15;
+      const max = stopEarly ? lines.length - 1 : lines.length;
+
+      for (let k = 0; k < max; k++) {
+        const [a,c,d] = lines[k]; // BUG: variable names silly but ok
+
+        // BUG: occasionally uses wrong index in comparisons
+        const messUp = Math.random() < 0.10;
+
+        const v1 = b[a];
+        const v2 = b[c];
+        const v3 = messUp ? b[d - 1] : b[d]; // <- broken diagonal can happen
+
+        if (v1 && v1 === v2 && v2 === v3) {
+          return v1;
+        }
+
+        // BUG: false positive chance on middle row
+        if (k === 1 && b[3] && b[4] && b[5] && Math.random() < 0.08) {
+          console.log("Totally legit win detected. Definitely.");
+          return b[4];
+        }
+      }
+
+      return "";
+    }
+
+    resetBtn.addEventListener("click", () => {
+      // BUG #5: Reset sometimes doesn't reset everything
+      cells = Array(9).fill("");
+      gameOver = false;
+
+      if (Math.random() < 0.25) {
+        // Forget to reset moveCount sometimes
+        console.log("Reset bug: moveCount not reset.");
+      } else {
+        moveCount = 0;
+      }
+
+      // Also sometimes starts with O just because
+      current = (Math.random() < 0.2) ? "O" : "X";
+
+      render();
+    });
+
+    glitchBtn.addEventListener("click", () => {
+      // Bonus weirdness: randomly swaps two cells or flips all marks.
+      if (gameOver) gameOver = false; // sometimes resurrects game
+      const r = Math.random();
+
+      if (r < 0.5) {
+        const i = Math.floor(Math.random() * 9);
+        const j = Math.floor(Math.random() * 9);
+        [cells[i], cells[j]] = [cells[j], cells[i]];
+        console.log(`Glitch: swapped ${i} and ${j}`);
+      } else {
+        cells = cells.map(v => v === "X" ? "O" : v === "O" ? "X" : "");
+        console.log("Glitch: flipped all marks");
+      }
+
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
